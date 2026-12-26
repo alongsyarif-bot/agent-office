@@ -33,8 +33,11 @@ S = {
     "handoff": None,
     "running": False,
     "step": 0,
+    "approval": False,
 }
-DEFAULTS = {"schedule": "09:00", "auto_daily": True, "auto_upload": True, "privacy": "public", "last_run_date": ""}
+approval_event = threading.Event()
+approval_result = {"ok": True}
+DEFAULTS = {"schedule": "09:00", "auto_daily": True, "auto_upload": True, "require_approval": False, "privacy": "public", "last_run_date": ""}
 db = {"videos": [], "settings": dict(DEFAULTS)}
 if DB.exists():
     db.update(json.loads(DB.read_text()))
@@ -118,7 +121,17 @@ def _pipeline(trigger):
         if res["seconds"] > 59:
             log("Syarif", "Warning: over 59 s, may not count as a Short")
         s = db["settings"]
-        if s["auto_upload"] and youtube.configured():
+        approved = True
+        if s.get("require_approval"):
+            approval_event.clear()
+            S["approval"] = True
+            agent("syarif", "waiting", "Waiting for your approval to upload", "Boss, can I upload this one? 👋")
+            approval_event.wait(timeout=12 * 3600)
+            S["approval"] = False
+            approved = approval_result["ok"]
+            agent("syarif", "working", "Approved by the boss" if approved else "Upload skipped by the boss",
+                  "Thanks, boss! 🙌" if approved else "Okay, I'll keep it in the outbox.")
+        if approved and s["auto_upload"] and youtube.configured():
             agent("syarif", "working", "Uploading to YouTube...", "Uploading now!")
             entry["youtube_id"] = youtube.upload(res["path"], out / "thumbnail.jpg", entry["title"],
                                                  entry["description"], entry["tags"], s["privacy"])
@@ -126,7 +139,8 @@ def _pipeline(trigger):
             agent("syarif", "working", f"Uploaded: youtube.com/shorts/{entry['youtube_id']}", "It's live! 🎉")
         else:
             entry["status"] = "ready"
-            why = "YouTube not connected" if not youtube.configured() else "auto-upload is off"
+            why = ("not approved" if not approved else
+                   "YouTube not connected" if not youtube.configured() else "auto-upload is off")
             agent("syarif", "working", f"Video saved to outbox ({why})", "Ready to upload once YouTube is connected.")
         db["videos"].append(entry)
         db["settings"]["last_run_date"] = datetime.now().strftime("%Y-%m-%d")
@@ -186,6 +200,7 @@ class Settings(BaseModel):
     schedule: str | None = None
     auto_daily: bool | None = None
     auto_upload: bool | None = None
+    require_approval: bool | None = None
 
 
 @app.post("/api/settings")
@@ -197,6 +212,14 @@ def settings(s: Settings):
     return db["settings"]
 
 
+@app.post("/api/approve")
+def approve(ok: bool = True):
+    approval_result["ok"] = ok
+    approval_event.set()
+    return {"ok": ok}
+
+
+app.mount("/vendor", StaticFiles(directory=ROOT / "static" / "vendor"), name="vendor")
 app.mount("/videos", StaticFiles(directory=VIDEOS), name="videos")
 
 
