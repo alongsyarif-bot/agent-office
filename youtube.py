@@ -4,10 +4,20 @@ from pathlib import Path
 
 DATA = Path(__file__).parent / "data"
 TOKEN = DATA / "youtube_token.json"
-SCOPES = ["https://www.googleapis.com/auth/youtube.upload", "https://www.googleapis.com/auth/youtube.readonly"]
+SCOPES = ["https://www.googleapis.com/auth/youtube"]  # full manage scope: upload, list, change privacy
+
+
+def _bootstrap():
+    """Allow the token JSON to come from the YOUTUBE_TOKEN_JSON env var (written to data/ once)."""
+    import os
+    if not TOKEN.exists() and os.environ.get("YOUTUBE_TOKEN_JSON"):
+        DATA.mkdir(exist_ok=True)
+        TOKEN.write_text(os.environ["YOUTUBE_TOKEN_JSON"])
+        TOKEN.chmod(0o600)
 
 
 def configured():
+    _bootstrap()
     return TOKEN.exists()
 
 
@@ -15,7 +25,8 @@ def _service():
     from google.oauth2.credentials import Credentials
     from google.auth.transport.requests import Request
     from googleapiclient.discovery import build
-    creds = Credentials.from_authorized_user_file(str(TOKEN), SCOPES)
+    _bootstrap()
+    creds = Credentials.from_authorized_user_file(str(TOKEN))
     if creds.expired and creds.refresh_token:
         creds.refresh(Request())
         TOKEN.write_text(creds.to_json())
