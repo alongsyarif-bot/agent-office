@@ -1,0 +1,223 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="icon" href="data:,"><title>Agent Office — Syarif, Muiz & Daus</title>
+<style>
+  :root{--brown:#3a2616;--brown2:#52361f;--orange:#ffaa37;--cream:#fff4dc;--green:#96be50}
+  *{box-sizing:border-box}
+  body{margin:0;font-family:"Segoe UI",system-ui,sans-serif;background:#2a1b10;color:#fff;}
+  header{display:flex;align-items:center;gap:14px;padding:14px 22px;flex-wrap:wrap}
+  h1{font-size:20px;margin:0 auto 0 0;letter-spacing:.3px}
+  .pill{background:var(--brown);border-radius:40px;padding:8px 18px;font-weight:800;font-size:18px;display:flex;align-items:center;gap:10px;border:2px solid #00000033}
+  .coin{width:30px;height:30px;border-radius:50%;background:#eb9628;display:grid;place-items:center;font-size:15px;color:#ffeaa9}
+  .pill b{color:var(--orange)}
+  main{display:grid;grid-template-columns:minmax(0,1.7fr) minmax(320px,1fr);gap:18px;padding:0 22px 22px}
+  @media(max-width:1000px){main{grid-template-columns:1fr}}
+  .card{background:var(--brown);border-radius:20px;padding:16px;border:2px solid #00000033}
+  canvas{width:100%;border-radius:20px;display:block;background:#000}
+  h2{margin:0 0 10px;font-size:15px;color:var(--orange);text-transform:uppercase;letter-spacing:1px}
+  button.run{width:100%;padding:14px;border:0;border-radius:14px;background:var(--orange);color:#3a2002;font-weight:900;font-size:17px;cursor:pointer}
+  button.run:disabled{opacity:.55;cursor:wait}
+  .row{display:flex;gap:10px;align-items:center;margin-top:10px;font-size:14px;flex-wrap:wrap}
+  .row input[type=time]{background:var(--brown2);color:#fff;border:0;border-radius:8px;padding:5px 8px}
+  .chip{padding:3px 10px;border-radius:20px;font-size:12px;font-weight:700}
+  .ok{background:#2d6a3a}.no{background:#7a3b22}
+  .agents{display:grid;gap:8px;margin-top:14px}
+  .ag{display:flex;gap:10px;align-items:center;background:var(--brown2);padding:9px 12px;border-radius:12px}
+  .dot{width:11px;height:11px;border-radius:50%;background:#777;flex:none}
+  .dot.working{background:#4cd964;box-shadow:0 0 8px #4cd964}
+  .ag small{display:block;opacity:.75}
+  #log{height:170px;overflow:auto;font-size:13px;line-height:1.5;font-family:ui-monospace,monospace}
+  #log div b{color:var(--orange)}
+  .vid{display:flex;gap:10px;background:var(--brown2);border-radius:12px;padding:8px;margin-top:8px;font-size:13px}
+  .vid img{width:54px;height:96px;object-fit:cover;border-radius:8px;background:#000}
+  .vid a{color:var(--orange)}
+  .st{font-size:11px;padding:2px 8px;border-radius:12px;background:#555}
+  .st.uploaded{background:#2d6a3a}.st.ready{background:#9a6a14}.st.failed{background:#8b2b2b}
+  footer{padding:0 22px 24px;opacity:.65;font-size:12px}
+</style>
+</head>
+<body>
+<header>
+  <h1>🏢 Agent Office · Faktaku Studio</h1>
+  <div class="pill"><span class="coin">K</span><b id="views">0</b> views</div>
+  <div class="pill">🎬 <b id="nvid">0</b> videos</div>
+  <div class="pill">💵 <b id="usd">$0</b> est.</div>
+</header>
+<div id="demo" style="display:none;margin:0 22px 14px;padding:10px 16px;background:#52361f;border-radius:12px;font-size:14px">🎭 <b>Demo mode</b> — this is a simulation of the Agent Office. The real version (voice + video rendering + YouTube upload) runs from the Python server in this repo.</div>
+<main>
+  <section>
+    <canvas id="c" width="960" height="600"></canvas>
+    <div class="card" style="margin-top:18px">
+      <h2>Latest videos</h2><div id="videos"><i style="opacity:.6">No videos yet. Press “Start production”.</i></div>
+    </div>
+  </section>
+  <aside style="display:grid;gap:18px;align-content:start">
+    <div class="card">
+      <button class="run" id="run">▶ Start today's production</button>
+      <div class="row"><label><input type="checkbox" id="auto"> Auto-produce daily at</label> <input type="time" id="time"></div>
+      <div class="row"><label><input type="checkbox" id="upl"> Auto-upload to YouTube</label></div>
+      <div class="row"><span class="chip" id="yt"></span><span class="chip" id="gm"></span></div>
+      <div class="agents" id="agents"></div>
+    </div>
+    <div class="card"><h2>Team activity</h2><div id="log"></div></div>
+  </aside>
+</main>
+<footer>Estimated earnings use a Shorts RPM of about $0.04 per 1,000 views (rough guess only). YouTube monetization requires the Partner Program: 1,000 subscribers + 10M Shorts views in 90 days (or 4,000 watch hours).</footer>
+
+<script>
+const cv = document.getElementById('c'), g = cv.getContext('2d');
+let S = null, t0 = performance.now();
+const SK=['#f7be8c','#eba573','#cd8c5f'], PEOPLE = {
+  syarif:{x:480,y:300,skin:'#f7be8c',hair:'#1e1e1e',shirt:'#d23746',cap:true,emoji:'📋'},
+  muiz:{x:175,y:450,skin:'#eba573',hair:'#e67846',shirt:'#f0dc5a',cap:false,emoji:'✍️'},
+  daus:{x:775,y:450,skin:'#f7be8c',hair:'#7a4a2a',shirt:'#6e78dc',cap:false,band:'#8a5cc4',emoji:'🎬'}
+};
+const shade=(h,f)=>{const n=parseInt(h.slice(1),16);const r=Math.min(255,(n>>16)*f)|0,gg=Math.min(255,((n>>8)&255)*f)|0,b=Math.min(255,(n&255)*f)|0;return `rgb(${r},${gg},${b})`};
+const R=(x,y,w,h,c)=>{g.fillStyle=c;g.fillRect(x,y,w,h)};
+function RR(x,y,w,h,r,c){g.fillStyle=c;g.beginPath();g.roundRect(x,y,w,h,r);g.fill()}
+
+function person(p, bob, working, t){
+  const s=1.55, cx=p.x, y=p.y-bob; // y = bottom of torso (hidden by desk)
+  const bw=44*s, bh=36*s;
+  R(cx-bw/2,y-bh,bw,bh,p.shirt); R(cx-bw/2,y-6*s,bw,6*s,shade(p.shirt,.8));
+  // arms reaching to keyboard when working
+  const ax = working ? Math.sin(t*14)*3 : 0;
+  R(cx-bw/2-6*s,y-bh+4*s,7*s,26*s+ax,p.skin); R(cx+bw/2-1*s,y-bh+4*s,7*s,26*s-ax,p.skin);
+  const hw=52*s, top=y-bh-hw+2;
+  R(cx-hw/2,top,hw,hw,p.skin); R(cx-hw/2,top+hw*.82,hw,hw*.18,shade(p.skin,.9));
+  R(cx-hw/2-2*s,top-4*s,hw+4*s,16*s,p.hair);
+  if(p.cap){R(cx-hw/2-3*s,top-9*s,hw+6*s,18*s,'#222');R(cx-hw/2-3*s,top+5*s,hw+14*s,6*s,'#111')}
+  else{R(cx-hw/2-2*s,top,8*s,24*s,p.hair);R(cx+hw/2-6*s,top,8*s,24*s,p.hair)}
+  if(p.band) R(cx-hw/2-2*s,top+9*s,hw+4*s,7*s,p.band);
+  const ey=top+hw*.5, blink=(Math.floor(t*0.9)%4===0&&(t%1)<.12)?1:4;
+  R(cx-12*s,ey-2*s,6*s,blink*s*1.4,'#231e1e'); R(cx+6*s,ey-2*s,6*s,blink*s*1.4,'#231e1e');
+  if(working) R(cx-6*s,ey+12*s,12*s,3*s,'#97463c'); else R(cx-5*s,ey+13*s,10*s,2.5*s,'#97463c');
+  return top;
+}
+function desk(x,y,w,color,screenOn,t,emoji){
+  // monitor back
+  R(x-34,y-62,68,46,'#33343c'); R(x-30,y-58,60,38,'#41434d'); R(x-4,y-16,8,14,'#2a2b31');
+  
+  g.font='22px serif';g.textAlign='center';g.fillStyle='#777';g.fillText('▶',x,y-32);
+  // desk top (3D)
+  R(x-w/2,y,w,26,shade(color,1.12)); R(x-w/2,y+26,w,44,color); R(x-w/2,y+26,w,4,shade(color,.8));
+  R(x-w/2+6,y+30,10,40,shade(color,.85)); R(x+w/2-16,y+30,10,40,shade(color,.85));
+  // keyboard + mug + paper
+  R(x-30,y+8,44,10,'#ddd'); R(x+w/2-40,y+4,14,14,'#fff'); R(x+w/2-26,y+7,4,7,'#fff');
+  R(x-w/2+14,y+5,26,16,'#fffbe8');
+}
+function bubble(x,y,text,t){
+  if(!text) return;
+  g.font='800 17px Segoe UI, sans-serif'; g.textAlign='left';
+  const words=text.split(' '); let lines=[],cur='';
+  for(const w of words){ if(g.measureText(cur+' '+w).width>230){lines.push(cur);cur=w}else cur=(cur?cur+' ':'')+w } lines.push(cur);
+  const bw=Math.max(...lines.map(l=>g.measureText(l).width))+28, bh=lines.length*24+18;
+  const bx=Math.max(8,Math.min(960-bw-8,x-bw/2)), by=y-bh+Math.sin(t*3)*2;
+  RR(bx,by,bw,bh,14,'rgba(58,38,22,.95)');
+  g.beginPath();g.moveTo(x-8,by+bh);g.lineTo(x+8,by+bh);g.lineTo(x,by+bh+10);g.fillStyle='rgba(58,38,22,.95)';g.fill();
+  lines.forEach((l,i)=>{ g.fillStyle=i===lines.length-1?'#ffaa37':'#fff'; g.fillText(l,bx+14,by+25+i*24)});
+}
+function nameplate(x,y,name,role,working){
+  g.font='800 15px Segoe UI';g.textAlign='center';
+  const w=g.measureText(name).width+60; RR(x-w/2,y,w,40,10,'#3a2616');
+  g.fillStyle='#fff';g.fillText(name,x,y+17); g.font='700 12px Segoe UI';g.fillStyle='#ffc766';g.fillText(role,x,y+32);
+  g.fillStyle=working?'#4cd964':'#888';g.beginPath();g.arc(x-w/2+13,y+20,5,0,7);g.fill();
+}
+function room(t){
+  // floor
+  for(let y=0;y<600;y+=40)for(let x=0;x<960;x+=60){R(x,y,60,40,((x/60+y/40)%2)?'#d8b98a':'#ceae7e')}
+  // wall
+  R(0,0,960,130,'#f3e3c3'); R(0,126,960,8,'#b48a56'); R(0,112,960,14,'#e3cfa5');
+  // windows
+  for(const wx of [60,680]){R(wx,22,170,84,'#6a4a2a');R(wx+6,28,158,72,'#9fd8f5');R(wx+82,28,6,72,'#6a4a2a');
+    g.save();g.globalAlpha=.5;R(wx+14,34,40,18,'#fff');R(wx+100,48,44,14,'#fff');g.restore()}
+  // whiteboard w/ pipeline
+  RR(300,14,360,96,8,'#6a4a2a');RR(306,20,348,84,6,'#fbfbf7');
+  const steps=['Meeting','Script','Video','Upload'];
+  steps.forEach((s,i)=>{const x=330+i*86, on=S&&S.step===i+1, done=S&&S.step>i+1;
+    RR(x-24,38,66,34,8,on?'#ffaa37':done?'#8fd18f':'#e7e1d1'); g.font='800 14px Segoe UI';g.textAlign='center';g.fillStyle=on?'#3a2002':'#555';g.fillText(s,x+9,60);
+    if(i<3){g.fillStyle='#888';g.fillText('›',x+52,60)}});
+  g.font='12px Segoe UI';g.fillStyle='#888';g.textAlign='center';g.fillText('DAILY WORKFLOW · Faktaku Studio',480,94);
+  // plant
+  R(905,500,34,40,'#9b5a32'); for(let i=0;i<6;i++){g.fillStyle=i%2?'#3f9a4a':'#52b85e';g.beginPath();g.ellipse(922+Math.sin(i*2.1)*16,485-i*8,12,22,Math.sin(i)*.7,0,7);g.fill()}
+  // rug
+  RR(250,330,460,250,20,'rgba(160,70,50,.35)');
+  // coffee + youtube sign
+  R(20,160,56,70,'#555');R(28,170,40,22,'#9fd8f5');R(34,200,28,20,'#2b2b2b');
+  RR(850,40,80,56,12,'#e62117');g.fillStyle='#fff';g.beginPath();g.moveTo(878,56);g.lineTo(878,82);g.lineTo(904,69);g.fill();
+}
+function paper(from,to,prog){
+  const a=PEOPLE[from],b=PEOPLE[to];
+  const x=a.x+(b.x-a.x)*prog, y=a.y+60+(b.y-a.y)*prog-Math.sin(prog*Math.PI)*70;
+  g.save();g.translate(x,y);g.rotate(prog*6.28);R(-16,-20,32,40,'#fffbe8');for(let i=0;i<4;i++)R(-10,-13+i*9,20,3,'#c9a');g.restore();
+}
+function frame(){
+  const t=(performance.now()-t0)/1000; g.clearRect(0,0,960,600); room(t);
+  const order=['syarif','muiz','daus'];
+  // draw back-to-front by y
+  for(const k of order.sort((a,b)=>PEOPLE[a].y-PEOPLE[b].y)){
+    const p=PEOPLE[k], ag=S?S.agents[k]:{status:'idle',bubble:'',name:k,role:''}, w=ag.status==='working';
+    const bob = w? Math.abs(Math.sin(t*6))*3 : Math.sin(t*1.5)*1.5;
+    const top=person(p,bob,w,t);
+    desk(p.x,p.y-6,k==='syarif'?250:220,k==='syarif'?'#7a5230':'#8a6038',w,t,p.emoji);
+    nameplate(p.x,p.y+58,ag.name,ag.role,w);
+    if(w){g.font='28px serif';g.textAlign='center';g.fillText(p.emoji,p.x+78,p.y-78+Math.sin(t*5)*3)}
+    if(k==='syarif')bubble(p.x+215,top+30,ag.bubble,t);else bubble(p.x,top-14,ag.bubble,t);
+  }
+  if(S&&S.handoff){const pr=(Date.now()/1000-S.handoff.ts)/1.6; if(pr>=0&&pr<1)paper(S.handoff.from,S.handoff.to,pr)}
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+
+const $=id=>document.getElementById(id);
+let DEMO=false;
+const IDLE={syarif:'Waiting for schedule',muiz:'Waiting for brief',daus:'Waiting for script'};
+const DEMO_S={agents:{syarif:{name:'Syarif',role:'Manager',status:'idle',task:IDLE.syarif,bubble:''},muiz:{name:'Muiz',role:'Content Creator',status:'idle',task:IDLE.muiz,bubble:''},daus:{name:'Daus',role:'Video Maker',status:'idle',task:IDLE.daus,bubble:''}},
+ log:[],handoff:null,running:false,step:0,videos:[],settings:{schedule:'09:00',auto_daily:true,auto_upload:true},stats:{videos:0,views:0,est_usd:0,youtube:false,gemini:false}};
+function dlog(w,m){DEMO_S.log.push({t:new Date().toLocaleTimeString('en-GB'),who:w,msg:m});DEMO_S.log=DEMO_S.log.slice(-60)}
+function dag(k,st,task,b){const a=DEMO_S.agents[k];if(st)a.status=st;if(task){a.task=task;dlog(a.name,task)}if(b!==undefined)a.bubble=b}
+function dho(f,t){DEMO_S.handoff={from:f,to:t,ts:Date.now()/1000}}
+const TOPICS=['Honey never spoils','Octopuses have three hearts','Lightning is hotter than the sun','Bananas are berries'];
+function demoRun(){
+  if(DEMO_S.running)return; DEMO_S.running=true; const n=DEMO_S.videos.length+1, topic=TOPICS[(n-1)%TOPICS.length];
+  const seq=[[0,()=>{DEMO_S.step=1;dag('syarif','working','Morning meeting: setting the target for video #'+n,"Team, today's video has to go viral! 🚀")}],
+  [2500,()=>{dag('syarif','working','Briefing Muiz: Indonesian fun-fact Short','Muiz, please write the script.');dho('syarif','muiz')}],
+  [4000,()=>{DEMO_S.step=2;dag('muiz','working','Researching ideas & writing the script','Hmm... which fact is cool today?')}],
+  [7000,()=>{dag('muiz','working','Script done: “'+topic+'” (source: demo)','Script ready! Sending it to Daus.');dag('syarif','idle','Monitoring team progress','');dho('muiz','daus')}],
+  [8500,()=>{DEMO_S.step=3;dag('muiz','idle','Script handed off, taking a short break','');dag('daus','working','Making the 1080x1920 Short','On it! Recording & rendering 🎬')}],
+  [11000,()=>dag('daus','working','Recording voice for scene 3/6')],[13000,()=>dag('daus','working','Drawing animation frames')],
+  [15500,()=>{dag('daus','working','Render done (23.1 s, voice: edge-tts)',"Video's done! ✅");dho('daus','syarif')}],
+  [17000,()=>{DEMO_S.step=4;dag('daus','idle','Render done, waiting for the next task','');dag('syarif','working','Reviewing video quality',"Let's check the result...")}],
+  [19000,()=>{dag('syarif','working','Video saved to outbox (demo mode)','Ready to upload once YouTube is connected.');DEMO_S.videos.unshift({number:n,title:topic+' #shorts',status:'ready',seconds:23.1,views:0});DEMO_S.stats.videos=n}],
+  [21500,()=>{for(const k in IDLE)dag(k,'idle',IDLE[k],'');DEMO_S.step=0;DEMO_S.running=false}]];
+  seq.forEach(([d,f])=>setTimeout(f,d));
+}
+async function poll(){
+  try{
+    if(DEMO) S=DEMO_S; else S=await (await fetch('api/state')).json();
+    $('views').textContent=S.stats.views.toLocaleString('en'); $('nvid').textContent=S.stats.videos; $('usd').textContent='$'+S.stats.est_usd;
+    $('run').disabled=S.running; $('run').textContent=S.running?'⏳ The team is working...':'▶ Start today\'s production';
+    const yt=$('yt'); yt.textContent=S.stats.youtube?'YouTube connected':'YouTube not connected'; yt.className='chip '+(S.stats.youtube?'ok':'no');
+    const gm=$('gm'); gm.textContent=S.stats.gemini?'Gemini active':'Scripts from topic bank'; gm.className='chip '+(S.stats.gemini?'ok':'no');
+    if(document.activeElement!==$('time')) $('time').value=S.settings.schedule;
+    $('auto').checked=S.settings.auto_daily; $('upl').checked=S.settings.auto_upload;
+    $('agents').innerHTML=Object.values(S.agents).map(a=>`<div class="ag"><span class="dot ${a.status}"></span><div><b>${a.name}</b> · ${a.role}<small>${a.task}</small></div></div>`).join('');
+    const lg=$('log'), atBottom=lg.scrollTop+lg.clientHeight>=lg.scrollHeight-20;
+    lg.innerHTML=S.log.map(l=>`<div>${l.t} <b>${l.who}</b> ${l.msg.replace(/</g,'&lt;')}</div>`).join(''); if(atBottom)lg.scrollTop=lg.scrollHeight;
+    if(S.videos.length) $('videos').innerHTML=S.videos.map(v=>`<div class="vid"><img src="${v.thumb||''}" alt=""><div><b>#${v.number} ${v.title||''}</b><br>
+      <span class="st ${v.status}">${v.status}</span> ${v.seconds?v.seconds+' s · ':''}${(v.views||0)} views<br>
+      ${v.file?`<a href="${v.file}" target="_blank">▶ Play</a> · <a href="${v.file}" download>⬇ Download</a>`:''}
+      ${v.youtube_id?` · <a href="https://youtube.com/shorts/${v.youtube_id}" target="_blank">YouTube</a>`:''}
+      ${v.error?`<br><small>${v.error}</small>`:''}</div></div>`).join('');
+  }catch(e){ if(!DEMO){DEMO=true;S=DEMO_S;dlog('Syarif','Demo mode: no backend found. Press Start to watch the team work.');document.getElementById('demo').style.display='block'} }
+}
+setInterval(poll,800); poll();
+$('run').onclick=()=>DEMO?demoRun():fetch('api/run',{method:'POST'});
+const save=b=>DEMO?0:fetch('api/settings',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(b)});
+$('auto').onchange=e=>save({auto_daily:e.target.checked}); $('upl').onchange=e=>save({auto_upload:e.target.checked}); $('time').onchange=e=>save({schedule:e.target.value});
+</script>
+</body>
+</html>
